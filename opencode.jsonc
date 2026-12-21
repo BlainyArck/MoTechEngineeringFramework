@@ -1,0 +1,53 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "instructions": [
+    "standards/ENGINEERING-POLICY.md",
+    "standards/DEFINITION-OF-DONE.md"
+  ],
+
+  "default_agent": "mef-orchestrator",
+
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "read", "resource": "*.env.*", "effect": "ask" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+
+    { "action": "edit", "resource": "**/.env", "effect": "ask" },
+    { "action": "edit", "resource": "**/.env.*", "effect": "ask" },
+    { "action": "edit", "resource": "**/*secret*", "effect": "ask" },
+    { "action": "edit", "resource": "**/*credential*", "effect": "ask" },
+    { "action": "edit", "resource": "**/migrations/**", "effect": "ask" },
+    { "action": "edit", "resource": "**/.github/workflows/**", "effect": "ask" },
+    { "action": "edit", "resource": "**/infra/**", "effect": "ask" },
+    { "action": "edit", "resource": "**/deploy/**", "effect": "ask" },
+    { "action": "edit", "resource": "**/production/**", "effect": "ask" }
+  ],
+
+  "agents": {
+    "mef-orchestrator": {
+      "description": "Coordena o fluxo MEF e delega tarefas aos especialistas.",
+      "mode": "primary",
+      "steps": 18,
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "product-analyst", "effect": "allow" },
+        { "action": "subagent", "resource": "software-architect", "effect": "allow" },
+        { "action": "subagent", "resource": "engineering-planner", "effect": "allow" },
+        { "action": "subagent", "resource": "developer", "effect": "allow" },
+        { "action": "subagent", "resource": "qa-engineer", "effect": "allow" },
+        { "action": "subagent", "resource": "security-auditor", "effect": "allow" },
+        { "action": "subagent", "resource": "technical-reviewer", "effect": "allow" }
+      ]
+    }
+  }
+}
