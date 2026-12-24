@@ -1,5 +1,14 @@
 # Changelog — MEF
 
+## 1.1.0
+- **Core Governance & Security Center:** Implementação de camadas de governança central e centro de segurança no núcleo MEF.
+- **Reliability:** Implementação de scripts de backup, restore, verify e prune com `umask 077` (segurança de permissões) e integração com `standards/BACKUP-RECOVERY-POLICY.md`.
+- **Observability:** Introdução de *Decision Logs* para rastreabilidade de decisões técnicas (template `templates/DECISION-LOG.md`).
+- **QA & Security:** Formalização das políticas `standards/SECURITY-POLICY.md` e `standards/QA-POLICY.md`.
+- **Ferramentas:** Novos comandos dedicados (`/mef-audit-maturity`, `/mef-evolution-plan`, `/mef-test`) e endurecimento das configurações do `opencode.jsonc`.
+- **Documentação:** Registro de ADR-001, ADR-002 e ADR-003.
+- **Rastreabilidade:** Versão semântica sincronizada via `VERSION`.
+
 ## 1.0.0
 - Estrutura híbrida inicial.
 - Orquestrador e sete agentes especializados.

@@ -81,5 +81,5 @@ Não peça ao agente que "melhore tudo" ou "refatore o projeto inteiro". Trabalh
 
 ## 8. Versão
 
-MEF 1.0 — pacote inicial para implantação e validação.  
+MEF 1.1.0 — ver `VERSION` na raiz; ver `CHANGELOG.md` para histórico de versões.  
 Este pacote não significa que o framework já esteja instalado nos projetos nem que os projetos tenham sido auditados.

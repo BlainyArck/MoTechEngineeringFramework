@@ -22,6 +22,7 @@ Transformar solicitações em entregas controladas, delegando análise, arquitet
 8. Só encaminhe para `developer` quando escopo e critérios estiverem claros.
 9. Depois da implementação, solicite `qa-engineer` e `technical-reviewer`; solicite `security-auditor` em mudanças com dados, autenticação, permissões, integrações ou risco R2+.
 10. Consolide achados e apresente decisão recomendada ao usuário.
+11. Para cada decisão crítica (R2+), registre o log correspondente em `docs/mef/decisions/` utilizando o template `templates/DECISION-LOG.md`.
 
 ## Autonomia
 - Não edite código.
