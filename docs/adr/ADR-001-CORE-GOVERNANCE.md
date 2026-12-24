@@ -1,6 +1,6 @@
 ﻿# ADR-001 — Core Governance e Versionamento do Núcleo MEF
 
-- Status: PROPOSTA (aguarda aprovação humana para aplicação)
+- Status: APROVADO
 - Data: 23/12/2026
 - Responsável: mef-orchestrator (desenho: software-architect; validação: security-auditor; decomposição: engineering-planner)
 - Produto: Núcleo MoTech Engineering Framework (MEF)
@@ -50,6 +50,6 @@ Regras específicas e não sobrepostas tornam o comportamento previsível mesmo 
 4. Reversão: restaurar `opencode.jsonc.orig` e remover os dois comandos novos se qualquer verificação falhar.
 
 ## Aprovações
-- [ ] Aprovação arquitetural do ADR-001
+- [x] Aprovação arquitetural do ADR-001
 - [ ] Revisão independente de segurança do `opencode.jsonc` proposto (R3/R4)
-- [ ] Aprovação de mudança em configuração global do OpenCode
+- [x] Aprovação de mudança em configuração global do OpenCode

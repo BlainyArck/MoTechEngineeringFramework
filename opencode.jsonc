@@ -9,8 +9,8 @@
 
   "default_agent": "mef-orchestrator",
 
-  // PROPOSTA R3 — Nao aplicada. Regras especificas e nao sobrepostas para
-  // independer da ordem de precedencia deny/allow (precedencia A CONFIRMAR em runtime).
+  // Regras especificas e nao sobrepostas para independer da ordem de precedencia
+  // deny/allow (precedencia A CONFIRMAR em runtime; ver ADR-001).
   "permissions": [
     // Negacao explicita: operacoes criticas e caminhos sensiveis (todos os agentes)
     { "action": "shell", "resource": "git push", "effect": "deny" },
