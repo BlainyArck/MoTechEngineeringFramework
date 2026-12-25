@@ -1,0 +1,19 @@
+# Dependências instaladas
+node_modules/
+
+# Artefatos de build
+dist/
+build/
+*.tsbuildinfo
+
+# Segredos e ambientes locais
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*service-account*.json
+
+# Logs e cache
+*.log
+.DS_Store
