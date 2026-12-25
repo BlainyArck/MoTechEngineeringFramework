@@ -4,18 +4,18 @@ Este guia explica como habilitar a telemetria do Escritório 3D do MEF em qualqu
 
 ## 1. Visão Geral
 O Escritório 3D é desacoplado e funciona como um serviço global de observabilidade na sua máquina.
-- **Daemon e UI:** Executam uma única vez na sua estação (serviço global).
+- **MEF Pulse e UI:** Executam uma única vez na sua estação (serviço global).
 - **Projetos Consumidores:** Apenas emitem eventos via helper portável `.opencode/scripts/mef-emit.mjs`, que é incluído automaticamente na instalação padrão do MEF.
 - **Segurança:** O tráfego é restrito a `127.0.0.1`. Nenhum código ou dado do projeto é enviado para serviços externos.
 
 ## 2. Passo 1: Subir o Servidor Central (Na sua Máquina)
-Você deve manter o daemon e a UI rodando em uma pasta global de sua preferência (fora dos repositórios dos produtos).
+Você deve manter o MEF Pulse e a UI rodando em uma pasta global de sua preferência (fora dos repositórios dos produtos).
 
 1. **Clonar os pacotes do núcleo MEF:**
-   Certifique-se de ter acesso aos diretórios `products/mef-office-daemon` e `products/mef-office-ui` do repositório MEF.
+   Certifique-se de ter acesso aos diretórios `products/mef-pulse` e `products/mef-office-ui` do repositório MEF.
 
-2. **Iniciar o Daemon:**
-   - Acesse `products/mef-office-daemon`.
+2. **Iniciar o MEF Pulse:**
+   - Acesse `products/mef-pulse`.
    - Execute `npm install` (primeira vez).
    - Execute `npm start`.
    - O servidor ficará ativo em `http://127.0.0.1:3333`.
@@ -37,12 +37,13 @@ Ao instalar o MEF no seu projeto (conforme `README.md`), a telemetria já estar�
 3. **Perfil:** Configure o `docs/mef/PROJECT_PROFILE.md` conforme as instruções da seção de instalação do MEF.
 
 ## 4. Passo 3: Acompanhar os Agentes
-Com o Daemon e a UI rodando:
+Com o MEF Pulse e a UI rodando:
 1. Abra o navegador em `http://localhost:5173`.
 2. Execute comandos do MEF no projeto alvo (ex: `/mef-start`, `/mef-spec`, `/mef-implement`).
 3. **Observação:** Como o `mef-orchestrator` e os subagentes emitem telemetria automaticamente nas transições de estado, as estações de trabalho e os avatares na UI 3D refletirão o progresso do trabalho em tempo real.
 
 ## 5. Boas Práticas e Segurança
-- **Fire-and-forget:** O helper `mef-emit.mjs` opera de forma assíncrona. Se o daemon estiver desligado, o helper falha silenciosamente, garantindo que o fluxo do projeto nunca seja bloqueado (RN02).
+- **Fire-and-forget:** O helper `mef-emit.mjs` opera de forma assíncrona. Se o MEF Pulse estiver desligado, o helper falha silenciosamente, garantindo que o fluxo do projeto nunca seja bloqueado (RN02).
 - **Proibição de Dados Sensíveis:** É estritamente proibido incluir segredos, senhas, chaves de API ou dados pessoais nos campos `currentTask` ou `metadata` da telemetria.
 - **Tráfego local:** Todo o tráfego de observabilidade ocorre estritamente dentro da interface de loopback (`127.0.0.1`).
+
