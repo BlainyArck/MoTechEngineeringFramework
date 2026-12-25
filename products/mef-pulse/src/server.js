@@ -124,7 +124,8 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[mef-office-daemon] Listening on http://${HOST}:${PORT}`);
+  console.log(`[mef-pulse] Listening on http://${HOST}:${PORT}`);
 });
 
 export { server, store };
+

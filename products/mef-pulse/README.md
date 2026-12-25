@@ -1,11 +1,11 @@
-# MEF Office Daemon
+# MEF Pulse
 
-Daemon de telemetria em tempo real para o ecossistema de agentes MEF.
+Servidor MEF Pulse de telemetria em tempo real para o ecossistema de agentes MEF.
 
 ## Como rodar
 
 1. Certifique-se de ter Node.js 18+ instalado.
-2. No diretório `products/mef-office-daemon/`:
+2. No diretório `products/mef-pulse/`:
    ```bash
    node src/server.js
    ```
@@ -30,10 +30,10 @@ node scripts/test-emit.js
 
 ## Helper de emissão (fire-and-forget)
 
-Para agentes do runtime MEF, use `client/mef-emit.js` (não bloqueia se o daemon estiver offline):
+Para agentes do runtime MEF, use `client/mef-emit.js` (não bloqueia se o MEF Pulse estiver offline):
 
 ```bash
-node products/mef-office-daemon/client/mef-emit.js mef-orchestrator processing SPECIFICATION "Definindo escopo" '{"riskLevel":"R2"}'
+node products/mef-pulse/client/mef-emit.js mef-orchestrator processing SPECIFICATION "Definindo escopo" '{"riskLevel":"R2"}'
 ```
 
 Ou programaticamente:

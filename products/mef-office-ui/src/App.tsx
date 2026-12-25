@@ -50,15 +50,15 @@ export default function App() {
         <TelemetryCanvas />
       </Canvas>
 
-      {/* HUD Cyberpunk / Corporativo — estritamente reativo ao daemon */}
+      {/* HUD Cyberpunk / Corporativo — estritamente reativo ao MEF Pulse */}
       <div style={hudPanelStyle}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <h1 style={{ fontSize: 14, margin: 0, color: '#00f2ff', letterSpacing: 2.5 }}>
             MEF COMMAND CENTER
           </h1>
           <span
-            aria-label={connected ? 'Conectado ao daemon' : 'Desconectado do daemon'}
-            title={connected ? 'Conectado ao daemon' : 'Desconectado do daemon'}
+            aria-label={connected ? 'Conectado ao MEF Pulse' : 'Desconectado do MEF Pulse'}
+            title={connected ? 'Conectado ao MEF Pulse' : 'Desconectado do MEF Pulse'}
             style={{
               width: 8,
               height: 8,
@@ -77,7 +77,7 @@ export default function App() {
           {snapshot.workflowStage}
         </div>
         <div style={{ fontSize: 9, color: 'rgba(143, 179, 217, 0.7)', marginTop: 2 }}>
-          {connected ? 'TELEMETRIA SSE ATIVA' : 'AGUARDANDO DAEMON 127.0.0.1:3333'}
+          {connected ? 'TELEMETRIA SSE ATIVA' : 'AGUARDANDO MEF PULSE 127.0.0.1:3333'}
         </div>
 
         <div style={{ height: 1, background: 'rgba(0, 242, 255, 0.2)', margin: '12px 0' }} />

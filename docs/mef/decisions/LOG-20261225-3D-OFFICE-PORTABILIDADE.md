@@ -2,7 +2,7 @@
 
 - Data: 2026-12-25
 - Responsável: MEF Developer
-- Contexto da decisão: O emissor de telemetria estava acoplado ao `products/mef-office-daemon`, dificultando o reuso em projetos que utilizam o MEF.
+- Contexto da decisão: O emissor de telemetria estava acoplado ao `products/mef-pulse`, dificultando o reuso em projetos que utilizam o MEF.
 - Opções avaliadas: (A) manter o caminho atual (rejeitada); (B) criar emissor independente em `.opencode/scripts/mef-emit.mjs` (escolhida).
 - Decisão tomada: Padronizar emissor de telemetria em `.opencode/scripts/mef-emit.mjs` acessível via `node`, sem dependências de `package.json` de nível superior.
 - Justificativa técnica: ESM em Node 18+, portabilidade, não intrusivo.

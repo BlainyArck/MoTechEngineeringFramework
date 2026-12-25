@@ -41,7 +41,7 @@ Pode criar relatórios em `reports/security/**`.
 
 ## Telemetria do Fluxo MEF (Escritório 3D)
 
-Emita telemetria de forma **assíncrona e fire-and-forget** (nunca bloqueie nem condicione o fluxo ao daemon) por meio do helper `.opencode/scripts/mef-emit.mjs`:
+Emita telemetria de forma **assíncrona e fire-and-forget** (nunca bloqueie nem condicione o fluxo ao MEF Pulse) por meio do helper `.opencode/scripts/mef-emit.mjs`:
 
 ```
 node .opencode/scripts/mef-emit.mjs <agentId> <state> <workflowStage> [currentTask] [metadataJson]
@@ -57,4 +57,4 @@ Momentos-chave (exemplos):
 - `security-auditor` em `waiting` se bloqueado por aprovação humana.
 - `security-auditor` em `success` ou `error` ao finalizar.
 
-O daemon escuta estritamente em `127.0.0.1:3333`; se estiver offline, o helper falha silenciosamente e o fluxo MEF segue normalmente (RN02: sem simulação de estados).
+O MEF Pulse escuta estritamente em `127.0.0.1:3333`; se estiver offline, o helper falha silenciosamente e o fluxo MEF segue normalmente (RN02: sem simulação de estados).

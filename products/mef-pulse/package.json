@@ -1,5 +1,5 @@
 {
-  "name": "mef-office-daemon",
+  "name": "mef-pulse",
   "version": "0.1.0",
   "type": "module",
   "description": "MVP Backend para telemetria de agentes MEF",

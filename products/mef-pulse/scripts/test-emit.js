@@ -1,12 +1,12 @@
 /**
- * Test script for MEF Office Daemon
+ * Test script for MEF Pulse
  * Simulates 3 telemetry events.
  */
 
-const DAEMON_URL = 'http://127.0.0.1:3333';
+const PULSE_URL = 'http://127.0.0.1:3333';
 
 async function emit(event) {
-  const response = await fetch(`${DAEMON_URL}/emit`, {
+  const response = await fetch(`${PULSE_URL}/emit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(event)
@@ -15,15 +15,15 @@ async function emit(event) {
 }
 
 async function runTest() {
-  console.log('--- Starting MEF Office Daemon Test ---');
+  console.log('--- Starting MEF Pulse Test ---');
 
   try {
     // 1. Check health
-    const health = await fetch(`${DAEMON_URL}/health`).then(r => r.json());
+    const health = await fetch(`${PULSE_URL}/health`).then(r => r.json());
     console.log('[1] Health Check:', health);
 
     // 2. Initial state
-    const initialState = await fetch(`${DAEMON_URL}/state`).then(r => r.json());
+    const initialState = await fetch(`${PULSE_URL}/state`).then(r => r.json());
     console.log('[2] Initial State:', initialState.globalStage);
 
     // 3. Emit 1: Orchestrator starting SPECIFICATION
@@ -58,7 +58,7 @@ async function runTest() {
     console.log('    Result:', e3.success ? 'OK' : 'FAILED');
 
     // 6. Final state
-    const finalState = await fetch(`${DAEMON_URL}/state`).then(r => r.json());
+    const finalState = await fetch(`${PULSE_URL}/state`).then(r => r.json());
     console.log('[6] Final Global Stage:', finalState.globalStage);
     console.log('    Orchestrator state:', finalState.agents['mef-orchestrator'].state);
 

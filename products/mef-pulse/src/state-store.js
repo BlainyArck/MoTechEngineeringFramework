@@ -1,5 +1,5 @@
 /**
- * State Store for MEF Office Daemon
+ * State Store for MEF Pulse
  * Manages states of the 8 MEF agents and global workflow stage in memory.
  */
 

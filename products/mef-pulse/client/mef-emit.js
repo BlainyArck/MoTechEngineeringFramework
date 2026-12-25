@@ -1,7 +1,7 @@
 /**
  * mef-emit.js - Helper assíncrono (fire-and-forget) para telemetria MEF.
  *
- * Nunca lança exceção nem bloqueia o agente se o daemon local estiver offline.
+ * Nunca lança exceção nem bloqueia o agente se o MEF Pulse local estiver offline.
  * Contrato: standards/TELEMETRY-SCHEMA.json (agentId, state, workflowStage).
  *
  * Uso programático:
@@ -9,10 +9,10 @@
  *   void mefEmit('mef-orchestrator', 'processing', 'SPECIFICATION', 'Analisando requisitos', { riskLevel: 'R2' });
  *
  * Uso via CLI:
- *   node products/mef-office-daemon/client/mef-emit.js <agentId> <state> <workflowStage> [currentTask] [metadataJson]
+ *   node products/mef-pulse/client/mef-emit.js <agentId> <state> <workflowStage> [currentTask] [metadataJson]
  */
 
-const DAEMON_URL = 'http://127.0.0.1:3333/emit';
+const PULSE_URL = 'http://127.0.0.1:3333/emit';
 
 export const AGENT_IDS = [
   'mef-orchestrator',
@@ -41,7 +41,7 @@ export const WORKFLOW_STAGES = [
 
 export async function mefEmit(agentId, state, workflowStage, currentTask = null, metadata = {}) {
   try {
-    await fetch(DAEMON_URL, {
+    await fetch(PULSE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agentId, state, workflowStage, currentTask, metadata })
@@ -67,3 +67,4 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1].replace(/\\
     void mefEmit(agentId, state, workflowStage, currentTask, metadata);
   }
 }
+

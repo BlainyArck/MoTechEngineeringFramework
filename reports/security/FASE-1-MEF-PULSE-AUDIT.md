@@ -1,6 +1,6 @@
-# Relatório de Auditoria de Segurança — Fase 1 (Telemetry Daemon)
+# Relatório de Auditoria de Segurança — Fase 1 (MEF Pulse)
 
-**Produto:** MEF Office Daemon (`products/mef-office-daemon/`)  
+**Produto:** MEF Pulse (`products/mef-pulse/`)  
 **Data:** 25 de Dezembro de 2026  
 **Auditor:** Security Auditor (MEF)  
 **Status do Parecer:** **APROVADO COM RECOMENDAÇÕES**
@@ -9,7 +9,7 @@
 
 ## 1. Escopo e Limitações
 - **Escopo analisado:** Servidor HTTP (`src/server.js`), Armazenamento de Estado em Memória (`src/state-store.js`), scripts de teste (`scripts/test-emit.js`, `scripts/test-stream.js`) e documentação (`README.md`).
-- **Limitações:** Análise estática baseada no código-fonte fornecido para a Fase 1 (MVP local). Não foram realizados testes de intrusão ativos em ambientes de produção (pois o daemon é estritamente local).
+- **Limitações:** Análise estática baseada no código-fonte fornecido para a Fase 1 (MVP local). Não foram realizados testes de intrusão ativos em ambientes de produção (pois o MEF Pulse é estritamente local).
 
 ---
 
@@ -17,7 +17,7 @@
 
 ### 2.1. Binding de Rede e Exposição de Portas
 - **Achado:** O servidor Node.js (`server.listen(PORT, HOST, ...)` em `src/server.js`) vincula explicitamente a constante `HOST = '127.0.0.1'` na porta `3333`.
-- **Impacto:** O daemon é acessível exclusivamente via `localhost` (`127.0.0.1`), prevenindo conexões externas não autorizadas na rede local ou internet.
+- **Impacto:** O MEF Pulse é acessível exclusivamente via `localhost` (`127.0.0.1`), prevenindo conexões externas não autorizadas na rede local ou internet.
 - **Severidade:** Informativa (Conforme esperado pela política de menor privilégio).
 
 ### 2.2. Tratamento de Entrada no Endpoint `POST /emit`
@@ -30,7 +30,7 @@
 - **Severidade:** Informativa (Seguro e bem estruturado).
 
 ### 2.3. Vazamento de Segredos, Chaves e Dados Sensíveis
-- **Achado:** O daemon armazena apenas metadados de telemetria dos agentes (`agentId`, `state`, `workflowStage`, `currentTask`, `lastUpdated`). Nenhum arquivo `.env`, token de API, chave privada ou dado de usuário é lido, processado ou armazenado pelo daemon.
+- **Achado:** O MEF Pulse armazena apenas metadados de telemetria dos agentes (`agentId`, `state`, `workflowStage`, `currentTask`, `lastUpdated`). Nenhum arquivo `.env`, token de API, chave privada ou dado de usuário é lido, processado ou armazenado pelo MEF Pulse.
 - **Impacto:** Baixo risco de exposição de segredos, desde que os clientes (agentes) enviem apenas tarefas e metadados descritivos em `currentTask` sem embutir senhas ou chaves em texto plano.
 - **Severidade:** Baixa (Recomenda-se diretriz de boas práticas para clientes).
 
@@ -48,8 +48,8 @@
 
 ## 4. Recomendações e Risco Residual
 
-1. **Risco Residual:** Como o daemon roda em `127.0.0.1` sem autenticação (token/API Key), qualquer processo local rodando no mesmo usuário do sistema operacional pode invocar `POST /emit` ou escutar `GET /stream`. Em ambiente de desenvolvimento local mono-usuário, este risco é aceitável.
-2. **Recomendação futura (Fase 2+):** Caso o daemon precise ser acessado por extensões de navegador ou processos externos isolados (ou se containerizado), considerar a adição de um token de sessão efêmero ou API Key gerada na inicialização do daemon.
+1. **Risco Residual:** Como o MEF Pulse roda em `127.0.0.1` sem autenticação (token/API Key), qualquer processo local rodando no mesmo usuário do sistema operacional pode invocar `POST /emit` ou escutar `GET /stream`. Em ambiente de desenvolvimento local mono-usuário, este risco é aceitável.
+2. **Recomendação futura (Fase 2+):** Caso o MEF Pulse precise ser acessado por extensões de navegador ou processos externos isolados (ou se containerizado), considerar a adição de um token de sessão efêmero ou API Key gerada na inicialização do MEF Pulse.
 3. **Boas práticas para agentes clientes:** Garantir que o campo `currentTask` não receba dados confidenciais (tokens, senhas, PII).
 
 ---
@@ -58,3 +58,4 @@
 
 **APROVADO.**  
 A implementação da Fase 1 atende aos requisitos de segurança do MEF para serviços locais (binding restrito a `127.0.0.1`, sanitização e validação de entradas, proteção contra payloads gigantes e controle de estado estrito).
+

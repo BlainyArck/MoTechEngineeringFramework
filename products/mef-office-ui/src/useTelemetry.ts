@@ -39,7 +39,7 @@ export interface AgentSnapshot {
 
 export interface TelemetrySnapshot {
   agents: Record<string, AgentSnapshot>
-  /** Estágio global reportado pelo daemon (`globalStage` no snapshot). */
+  /** Estágio global reportado pelo MEF Pulse (`globalStage` no snapshot). */
   globalStage: WorkflowStage
   /** Último estágio recebido via evento de telemetria do orquestrador. */
   workflowStage: WorkflowStage
@@ -125,8 +125,8 @@ export interface UseTelemetryResult {
 }
 
 /**
- * Conecta ao SSE do daemon MEF e mantém o estado de todos os agentes.
- * Reconecta automaticamente em caso de queda do daemon.
+ * Conecta ao SSE do MEF Pulse e mantém o estado de todos os agentes.
+ * Reconecta automaticamente em caso de queda do MEF Pulse.
  */
 export function useTelemetry(): UseTelemetryResult {
   const [snapshot, setSnapshot] = useState<TelemetrySnapshot>(() => ({

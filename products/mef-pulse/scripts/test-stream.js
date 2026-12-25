@@ -1,5 +1,5 @@
 /**
- * Comprehensive SSE / validation test for MEF Office Daemon
+ * Comprehensive SSE / validation test for MEF Pulse
  * Verifies /health, /state, /stream (snapshot + telemetry), /emit and error handling.
  */
 
@@ -120,7 +120,7 @@ async function waitForSSE() {
   controller.abort();
 }
 
-console.log('--- Running full daemon verification ---');
+console.log('--- Running full MEF Pulse verification ---');
 try {
   const health = await fetch(`${BASE}/health`).then(r => r.json());
   assert(health.status === 'ok' && typeof health.uptime === 'number', 'GET /health returns ok + uptime');

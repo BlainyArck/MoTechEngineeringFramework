@@ -1,7 +1,7 @@
 /**
- * QA additional verification harness — Fase 1 (Telemetry Daemon)
+ * QA additional verification harness — Fase 1 (MEF Pulse)
  * Executa verificações de borda, validação individual de campos e SSE.
- * Uso: node reports/qa/fase-1-verification.mjs (com daemon em 127.0.0.1:3333)
+ * Uso: node reports/qa/fase-1-verification.mjs (com MEF Pulse em 127.0.0.1:3333)
  */
 const BASE = 'http://127.0.0.1:3333';
 const results = [];
