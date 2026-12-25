@@ -47,7 +47,15 @@ Este repositório é o núcleo de referência. Cada produto recebe uma cópia lo
 
 Atualizações no núcleo não devem ser propagadas automaticamente para produtos em produção. Faça revisão de diferenças e atualize cada projeto por pull request/commit controlado.
 
-## 5. Agentes
+## 5. Escritório 3D (Observabilidade Opcional)
+
+O emissor `.opencode/scripts/mef-emit.mjs` é copiado junto com a pasta `.opencode/` na instalação descrita na seção 3; portanto, os agentes emitem telemetria mesmo em projetos consumidores sem o núcleo MEF por perto.
+
+O daemon (`127.0.0.1:3333`) e a UI (`http://localhost:5173`) rodam **uma vez por estação de trabalho**, atendendo a qualquer projeto instalado. Sem o daemon rodando, a emissão falha silenciosamente e o fluxo MEF segue normalmente (RN02: sem simulação de estados).
+
+Consulte `docs/mef/ESCRITORIO-3D-GUIA-DE-USO.md` para o passo a passo e `standards/TELEMETRY-SCHEMA.json` para o contrato dos eventos.
+
+## 6. Agentes
 
 | ID | Papel | Escrita |
 |---|---|---|

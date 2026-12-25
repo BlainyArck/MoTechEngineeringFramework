@@ -33,3 +33,23 @@ Pode criar/editar somente `tasks/**`.
 - Critérios de aceitação por tarefa.
 - Plano de testes.
 - Riscos e bloqueios.
+
+## Telemetria do Fluxo MEF (Escritório 3D)
+
+Emita telemetria de forma **assíncrona e fire-and-forget** (nunca bloqueie nem condicione o fluxo ao daemon) por meio do helper `.opencode/scripts/mef-emit.mjs`:
+
+```
+node .opencode/scripts/mef-emit.mjs <agentId> <state> <workflowStage> [currentTask] [metadataJson]
+```
+
+- `agentId`: este agente (`engineering-planner`).
+- `state`: `idle`, `processing`, `waiting`, `error`, `success` (conforme `standards/TELEMETRY-SCHEMA.json`).
+- `workflowStage`: `BACKLOG`, `SPECIFICATION`, `ARCHITECTURE`, `READY`, `IN_PROGRESS`, `REVIEW`, `TESTING`, `HOMOLOGATION`, `DONE`.
+- `metadata`: objeto opcional (`riskLevel`, `requiresHumanApproval`, `toolName`, `targetFile`); **nunca** inclua segredos, tokens, senhas ou dados pessoais.
+
+Momentos-chave (exemplos):
+- `engineering-planner` em `processing` durante a execução principal.
+- `engineering-planner` em `waiting` se bloqueado por aprovação humana.
+- `engineering-planner` em `success` ou `error` ao finalizar.
+
+O daemon escuta estritamente em `127.0.0.1:3333`; se estiver offline, o helper falha silenciosamente e o fluxo MEF segue normalmente (RN02: sem simulação de estados).

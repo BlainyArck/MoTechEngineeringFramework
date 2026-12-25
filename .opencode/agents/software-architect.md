@@ -34,3 +34,23 @@ Pode editar somente `docs/architecture/**` e `docs/decisions/**`. Se o repositó
 - Impactos e riscos.
 - Plano de migração/rollback.
 - ADR sugerido.
+
+## Telemetria do Fluxo MEF (Escritório 3D)
+
+Emita telemetria de forma **assíncrona e fire-and-forget** (nunca bloqueie nem condicione o fluxo ao daemon) por meio do helper `.opencode/scripts/mef-emit.mjs`:
+
+```
+node .opencode/scripts/mef-emit.mjs <agentId> <state> <workflowStage> [currentTask] [metadataJson]
+```
+
+- `agentId`: este agente (`software-architect`).
+- `state`: `idle`, `processing`, `waiting`, `error`, `success` (conforme `standards/TELEMETRY-SCHEMA.json`).
+- `workflowStage`: `BACKLOG`, `SPECIFICATION`, `ARCHITECTURE`, `READY`, `IN_PROGRESS`, `REVIEW`, `TESTING`, `HOMOLOGATION`, `DONE`.
+- `metadata`: objeto opcional (`riskLevel`, `requiresHumanApproval`, `toolName`, `targetFile`); **nunca** inclua segredos, tokens, senhas ou dados pessoais.
+
+Momentos-chave (exemplos):
+- `software-architect` em `processing` durante a execução principal.
+- `software-architect` em `waiting` se bloqueado por aprovação humana.
+- `software-architect` em `success` ou `error` ao finalizar.
+
+O daemon escuta estritamente em `127.0.0.1:3333`; se estiver offline, o helper falha silenciosamente e o fluxo MEF segue normalmente (RN02: sem simulação de estados).

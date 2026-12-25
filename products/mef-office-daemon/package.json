@@ -1,0 +1,14 @@
+{
+  "name": "mef-office-daemon",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MVP Backend para telemetria de agentes MEF",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node scripts/test-emit.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MEFTelemetryEvent",
+  "type": "object",
+  "required": ["eventId", "timestamp", "agentId", "state", "workflowStage"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "sessionId": { "type": "string" },
+    "agentId": {
+      "type": "string",
+      "enum": [
+        "mef-orchestrator",
+        "product-analyst",
+        "software-architect",
+        "engineering-planner",
+        "developer",
+        "qa-engineer",
+        "security-auditor",
+        "technical-reviewer"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": ["idle", "processing", "waiting", "error", "success"]
+    },
+    "currentActivity": { "type": "string" },
+    "currentTask": { "type": "string" },
+    "workflowStage": {
+      "type": "string",
+      "enum": [
+        "BACKLOG",
+        "SPECIFICATION",
+        "ARCHITECTURE",
+        "READY",
+        "IN_PROGRESS",
+        "REVIEW",
+        "TESTING",
+        "HOMOLOGATION",
+        "DONE"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "riskLevel": { "enum": ["R0", "R1", "R2", "R3", "R4"] },
+        "requiresHumanApproval": { "type": "boolean" },
+        "toolName": { "type": "string" },
+        "targetFile": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
