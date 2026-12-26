@@ -57,7 +57,7 @@ export const AGENT_IDS = [
   'technical-reviewer'
 ] as const
 
-const STREAM_URL = 'http://127.0.0.1:3333/stream'
+const STREAM_URL = 'http://localhost:3333/stream'
 const INITIAL_STATE: AgentState = 'idle'
 const INITIAL_STAGE: WorkflowStage = 'BACKLOG'
 
