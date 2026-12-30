@@ -1,4 +1,4 @@
-﻿---
+---
 description: Executa auditoria de maturidade do nucleo MEF nos cinco pilares, com evidencias e classificacao em cinco estados.
 agent: mef-orchestrator
 ---

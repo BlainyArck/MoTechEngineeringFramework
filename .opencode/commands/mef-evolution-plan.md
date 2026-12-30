@@ -1,4 +1,4 @@
-﻿---
+---
 description: Consolida o plano tecnico de evolucao do proprio MEF nos cinco pilares, sem implementar.
 agent: engineering-planner
 ---
