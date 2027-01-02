@@ -41,6 +41,8 @@
 
     // Escritorio 3D: telemetria fire-and-forget (estritamente node .opencode/scripts/mef-emit.mjs)
     { "action": "shell", "resource": "node .opencode/scripts/mef-emit.mjs *", "effect": "allow" },
+    // Comando MEF Update: atualizacao segura do framework
+    { "action": "shell", "resource": "node .opencode/scripts/mef-update.mjs *", "effect": "allow" },
 
     // Fallback mantido do baseline atual: confirmacao humana
     { "action": "shell", "resource": "*", "effect": "ask" }
@@ -58,6 +60,8 @@
         { "action": "edit", "resource": "*", "effect": "deny" },
         // Escritorio 3D: telemetria fire-and-forget (estritamente node .opencode/scripts/mef-emit.mjs)
         { "action": "shell", "resource": "node .opencode/scripts/mef-emit.mjs *", "effect": "allow" },
+        // Comando MEF Update: atualizacao segura do framework
+        { "action": "shell", "resource": "node .opencode/scripts/mef-update.mjs *", "effect": "allow" },
         { "action": "shell", "resource": "*", "effect": "ask" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "product-analyst", "effect": "allow" },

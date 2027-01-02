@@ -1,19 +1,11 @@
 #!/usr/bin/env node
 /**
- * MEF Update Utility
+ * MEF Update Utility - .opencode/scripts/mef-update.mjs
  *
- * Verifica se o projeto consumidor está atualizado em relação ao núcleo do
- * MoTech Engineering Framework e sincroniza ONLY os ativos padronizados do MEF.
+ * Sincronização e verificação de atualização do MoTech Engineering Framework (MEF).
  *
  * Uso:
- *   node .opencode/scripts/mef-update.mjs [--check|--apply] [--core <dir>|--remote <url>] [--ref <branch>] [--yes] [--json]
- *
- * Regras de segurança:
- *   - Allowlist estrita de ativos do núcleo.
- *   - Nunca remove arquivos locais do projeto consumidor.
- *   - Nunca sobrescreve PROJECT_PROFILE.md, opencode.jsonc/.json, AGENTS.md
- *     existente, .env, segredos ou arquivos fora da allowlist.
- *   - Nunca altera código do produto, migrations, workflows, infra ou produção.
+ *   node .opencode/scripts/mef-update.mjs [--check|--apply] [--remote <url>] [--ref <branch>] [--core <dir>] [--yes] [--json]
  */
 
 import fs from 'node:fs';
@@ -21,29 +13,40 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import readline from 'node:readline';
+import { mefEmit } from './mef-emit.mjs';
 
 // ---------------------------------------------------------------------------
-// Constantes de política
+// Constantes e Regras de Segurança (MEF-UPDATE-SPEC.md)
 // ---------------------------------------------------------------------------
 
-/** URL padrão do núcleo (pode ser sobrescrita com --remote ou --core). */
-const DEFAULT_CORE_REMOTE = 'https://github.com/BlainyArck/MoTechEngineeringFramework.git';
+const DEFAULT_REMOTE = 'https://github.com/BlainyArck/MoTechEngineeringFramework.git';
 const DEFAULT_REF = 'main';
 
-/** Únicos caminhos que o script pode ler do núcleo e escrever no consumidor. */
-const CORE_ASSETS = ['.opencode', 'standards', 'templates', 'AGENTS.md', 'VERSION'];
+const OVERWRITE_PREFIXES = [
+  '.opencode/agents/',
+  '.opencode/commands/',
+  '.opencode/scripts/',
+  '.opencode/schemas/'
+];
 
-/** Arquivos do consumidor que jamais podem ser alterados, mesmo estando na allowlist. */
-const PROTECTED_FILES = new Set([
-  'docs/mef/PROJECT_PROFILE.md',
+const PROTECTED_PREFIXES = [
+  'standards/',
+  'templates/'
+];
+
+const PROTECTED_EXACT = new Set([
+  'AGENTS.md',
   'opencode.jsonc',
   'opencode.json',
-  'AGENTS.md', // Regra do README: integrar manualmente quando já existir
-  'VERSION'    // Tratado separadamente: só é atualizado se a versão do núcleo for maior
+  'VERSION'
 ]);
 
-/** Padrões proibidos em qualquer caminho originário ou de destino. */
-const DENIED_NAME_PATTERNS = [
+const PROHIBITED_EXACT = new Set([
+  'docs/mef/PROJECT_PROFILE.md'
+]);
+
+const PROHIBITED_PATTERNS = [
   /(^|[/\\])\.env($|\.)/i,
   /(^|[/\\])\.git($|[/\\])/i,
   /\.key$/i,
@@ -57,14 +60,131 @@ const DENIED_NAME_PATTERNS = [
 const UTF8 = 'utf-8';
 
 // ---------------------------------------------------------------------------
-// Utilitários
+// Classificação de Arquivos (Seção 3.1 da Spec)
 // ---------------------------------------------------------------------------
+
+function toPosix(relPath) {
+  return relPath.split(path.sep).join('/');
+}
+
+function classifyFile(relPosix) {
+  if (PROHIBITED_EXACT.has(relPosix)) return 'PROIBIDO';
+  if (PROHIBITED_PATTERNS.some(pat => pat.test(relPosix))) return 'PROIBIDO';
+
+  if (OVERWRITE_PREFIXES.some(prefix => relPosix.startsWith(prefix))) {
+    return 'SOBRESCREVER';
+  }
+
+  if (PROTECTED_EXACT.has(relPosix) || PROTECTED_PREFIXES.some(prefix => relPosix.startsWith(prefix))) {
+    return 'PROTEGIDO';
+  }
+
+  return 'PROIBIDO';
+}
+
+function isWithin(root, target) {
+  const rel = path.relative(root, target);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function safeJoin(root, relPosix) {
+  const abs = path.resolve(root, ...relPosix.split('/'));
+  if (!isWithin(root, abs)) {
+    throw new Error(`Caminho inseguro detectado fora da raiz: ${relPosix}`);
+  }
+  return abs;
+}
+
+function sha256(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function readVersion(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  const content = fs.readFileSync(filePath, UTF8).trim();
+  return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(content) ? content : null;
+}
+
+function compareVersions(a, b) {
+  const parse = v => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v || '').trim());
+    if (!m) return null;
+    return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] || '' };
+  };
+  const va = parse(a);
+  const vb = parse(b);
+  if (!va || !vb) return null;
+  for (const key of ['major', 'minor', 'patch']) {
+    if (va[key] !== vb[key]) return va[key] < vb[key] ? -1 : 1;
+  }
+  if (va.pre === vb.pre) return 0;
+  if (!va.pre) return 1;
+  if (!vb.pre) return -1;
+  return va.pre < vb.pre ? -1 : 1;
+}
+
+function checkGitInstalled() {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function git(args, cwd) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: UTF8,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_CONFIG_NOSYSTEM: '1'
+    },
+    timeout: 120000
+  }).trim();
+}
+
+function listAllFiles(dir, baseRel = '') {
+  const results = [];
+  if (!fs.existsSync(dir)) return results;
+
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const relPosix = toPosix(path.join(baseRel, entry.name));
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isSymbolicLink()) continue; // Ignora symlinks por segurança
+
+    if (entry.isDirectory()) {
+      results.push(...listAllFiles(fullPath, relPosix));
+    } else if (entry.isFile()) {
+      results.push(relPosix);
+    }
+  }
+  return results;
+}
+
+async function askConfirmation(question) {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  return new Promise((resolve) => {
+    rl.question(question, (answer) => {
+      rl.close();
+      const trimmed = answer.trim().toLowerCase();
+      resolve(trimmed === 's' || trimmed === 'sim' || trimmed === 'y' || trimmed === 'yes');
+    });
+  });
+}
 
 function parseArgs(argv) {
   const opts = {
     mode: 'check',
     core: null,
-    remote: DEFAULT_CORE_REMOTE,
+    remote: DEFAULT_REMOTE,
     ref: DEFAULT_REF,
     project: process.cwd(),
     yes: false,
@@ -75,11 +195,9 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = () => {
-      const value = argv[++i];
-      if (!value || value.startsWith('--')) {
-        throw new Error(`Valor ausente para ${arg}`);
-      }
-      return value;
+      const val = argv[++i];
+      if (!val || val.startsWith('--')) throw new Error(`Valor ausente para ${arg}`);
+      return val;
     };
 
     switch (arg) {
@@ -114,248 +232,86 @@ function parseArgs(argv) {
         opts.help = true;
         break;
       default:
-        throw new Error(`Argumento desconhecido: ${arg}`);
+        throw new Error(`Opção desconhecida: ${arg}`);
     }
   }
   return opts;
 }
 
 function printHelp() {
-  console.log(`MEF Update Utility — sincronização segura do núcleo MEF
+  console.log(`Comando MEF Update — Atualização Segura do MoTech Engineering Framework
 
 Uso:
   node .opencode/scripts/mef-update.mjs [opções]
 
 Opções:
-  --check (padrão)   Apenas analisa e exibe o relatório; não grava arquivos.
-  --apply            Aplica as atualizações permitidas (pede confirmação).
-  --core <dir>       Usa um clone local do núcleo em vez de consultar o remoto.
-  --remote <url>     URL Git do núcleo (padrão: ${DEFAULT_CORE_REMOTE}).
-  --ref <branch>     Branch/tag do núcleo (padrão: ${DEFAULT_REF}).
-  --project <dir>    Raiz do projeto consumidor (padrão: diretório atual).
-  --yes, -y          Não solicita confirmação interativa no modo --apply.
-  --json             Saída estruturada em JSON.
-  --help, -h         Exibe esta ajuda.
-
-Arquivos preservados automaticamente:
-  docs/mef/PROJECT_PROFILE.md, opencode.jsonc, opencode.json, AGENTS.md
-  existente, .env*, segredos e qualquer arquivo fora da allowlist do MEF.
+  --check (padrão)   Modo diagnóstico: compara versões e exibe relatório sem aplicar alterações.
+  --apply            Aplica atualização dos arquivos SOBRESCREVER (Core) após confirmação.
+  --remote <url>     URL do repositório Git central (padrão: ${DEFAULT_REMOTE}).
+  --ref <branch>     Branch ou tag do repositório central (padrão: ${DEFAULT_REF}).
+  --core <dir>       Usa diretório local do núcleo MEF em vez de clonar via Git.
+  --project <dir>    Raiz do projeto local (padrão: diretório atual).
+  --yes, -y          Confirma aplicação automaticamente no modo --apply.
+  --json             Exibe resultado formatado em JSON.
+  --help, -h         Exibe esta mensagem de ajuda.
 `);
 }
 
-function toPosix(relPath) {
-  return relPath.split(path.sep).join('/');
-}
-
-function isDenied(relPath) {
-  const posix = toPosix(relPath);
-  return DENIED_NAME_PATTERNS.some(pattern => pattern.test(posix));
-}
-
-function isWithin(root, target) {
-  const rel = path.relative(root, target);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function readVersion(filePath) {
-  if (!fs.existsSync(filePath)) return null;
-  const content = fs.readFileSync(filePath, UTF8).trim();
-  return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(content) ? content : null;
-}
-
-/** Comparação semver simplificada: retorna -1, 0 ou 1; null se inválida. */
-function compareVersions(a, b) {
-  const parse = v => {
-    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v || '').trim());
-    if (!m) return null;
-    return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] || '' };
-  };
-  const va = parse(a);
-  const vb = parse(b);
-  if (!va || !vb) return null;
-  for (const key of ['major', 'minor', 'patch']) {
-    if (va[key] !== vb[key]) return va[key] < vb[key] ? -1 : 1;
-  }
-  if (va.pre === vb.pre) return 0;
-  if (!va.pre) return 1;
-  if (!vb.pre) return -1;
-  return va.pre < vb.pre ? -1 : 1;
-}
-
-function sha256(filePath) {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-}
-
-/** Lista arquivos regulares de um caminho (arquivo ou diretório), de forma recursiva. */
-function listFiles(root, relEntry) {
-  const full = path.join(root, relEntry);
-  if (!fs.existsSync(full)) return [];
-  const stat = fs.lstatSync(full);
-  if (stat.isSymbolicLink()) return []; // nunca seguir symlinks
-  if (stat.isFile()) return isDenied(relEntry) ? [] : [toPosix(relEntry)];
-
-  const found = [];
-  const walk = dir => {
-    for (const name of fs.readdirSync(dir)) {
-      const rel = toPosix(path.relative(root, path.join(dir, name)));
-      if (isDenied(rel)) continue;
-      const abs = path.join(root, rel);
-      const st = fs.lstatSync(abs);
-      if (st.isSymbolicLink()) continue;
-      if (st.isDirectory()) walk(abs);
-      else if (st.isFile()) found.push(rel);
-    }
-  };
-  walk(full);
-  return found.sort();
-}
-
-function safeJoin(root, relPosix) {
-  const abs = path.resolve(root, ...relPosix.split('/'));
-  if (!isWithin(root, abs)) {
-    throw new Error(`Caminho fora da raiz do projeto: ${relPosix}`);
-  }
-  return abs;
-}
-
-function git(args, cwd, extraEnv = {}) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: UTF8,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_CONFIG_NOSYSTEM: '1',
-      ...extraEnv
-    },
-    timeout: 120000
-  }).trim();
-}
-
-function extractChangelogSection(changelog, version) {
-  if (!changelog || !version) return '';
-  const lines = changelog.split(/\r?\n/);
-  const start = lines.findIndex(line => new RegExp(`^##\\s+\\[?${version.replace(/\./g, '\\.')}\\]?\\b`).test(line.trim()));
-  if (start === -1) return '';
-  const end = lines.findIndex((line, idx) => idx > start && /^##\s+/.test(line.trim()));
-  return lines.slice(start, end === -1 ? lines.length : end).join('\n').trim();
-}
-
-function acquireCore(opts) {
-  if (opts.core) {
-    if (!fs.existsSync(opts.core) || !fs.statSync(opts.core).isDirectory()) {
-      throw new Error(`Diretório do núcleo não encontrado: ${opts.core}`);
-    }
-    if (!fs.existsSync(path.join(opts.core, 'VERSION'))) {
-      throw new Error(`Diretório informado não parece ser o núcleo MEF (sem VERSION): ${opts.core}`);
-    }
-    return { dir: opts.core, temporary: false };
-  }
-
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mef-core-'));
-  try {
-    git(['clone', '--depth', '1', '--branch', opts.ref, '--single-branch', opts.remote, tmp], process.cwd());
-    if (!fs.existsSync(path.join(tmp, 'VERSION'))) {
-      throw new Error(`O repositório remoto não contém VERSION: ${opts.remote}`);
-    }
-    return { dir: tmp, temporary: true };
-  } catch (err) {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    throw new Error(
-      `Falha ao consultar o núcleo em ${opts.remote} (ref ${opts.ref}): ${err.message}\n` +
-      'Dica: verifique a conexão/referência ou use --core <caminho-do-clone-local>.'
-    );
-  }
-}
-
-function askConfirmation(question) {
-  const fsSync = fs;
-  process.stdout.write(question);
-  const input = fsSync.readSync(0, Buffer.alloc(256), 0, 256, null);
-  return /^(s|sim|y|yes)\s*$/i.test(input.toString(UTF8).trim());
-}
-
 // ---------------------------------------------------------------------------
-// Fluxo principal
+// Análise e Execução
 // ---------------------------------------------------------------------------
 
 function analyze(opts, coreDir) {
   const project = opts.project;
   if (!fs.existsSync(project) || !fs.statSync(project).isDirectory()) {
-    throw new Error(`Projeto consumidor não encontrado: ${project}`);
+    throw new Error(`Diretório do projeto não encontrado: ${project}`);
   }
 
   const localVersionFile = path.join(project, 'VERSION');
-  if (!fs.existsSync(localVersionFile)) {
-    throw new Error(
-      'VERSION não encontrado na raiz do projeto consumidor.\n' +
-      'Execute este script na raiz de um projeto com MEF instalado ou use --project <dir>.'
-    );
-  }
   const localVersion = readVersion(localVersionFile);
-  const coreVersion = readVersion(path.join(coreDir, 'VERSION'));
-  if (!coreVersion) throw new Error('O núcleo MEF não possui um VERSION válido.');
+  const coreVersionFile = path.join(coreDir, 'VERSION');
+  const coreVersion = readVersion(coreVersionFile);
 
-  const changelogPath = path.join(coreDir, 'CHANGELOG.md');
-  const changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, UTF8) : '';
-  const changelogSection = extractChangelogSection(changelog, coreVersion);
+  if (!coreVersion) {
+    throw new Error(`Repositório do núcleo não contém um arquivo VERSION válido em ${coreDir}`);
+  }
 
-  // Inventário de arquivos do núcleo dentro da allowlist
-  const coreFiles = CORE_ASSETS.flatMap(asset => listFiles(coreDir, asset));
-  const entries = [];
+  const coreFiles = listAllFiles(coreDir);
+  const inventory = [];
 
-  for (const rel of coreFiles) {
-    const src = safeJoin(coreDir, rel);
-    const dst = safeJoin(project, rel);
+  for (const relPosix of coreFiles) {
+    const category = classifyFile(relPosix);
+    if (category === 'PROIBIDO') continue;
 
-    // Nunca seguir/escrever em symlink no destino
+    const srcPath = safeJoin(coreDir, relPosix);
+    const dstPath = safeJoin(project, relPosix);
+
+    let dstExists = false;
     let dstIsSymlink = false;
     try {
-      dstIsSymlink = fs.lstatSync(dst).isSymbolicLink();
+      const st = fs.lstatSync(dstPath);
+      dstIsSymlink = st.isSymbolicLink();
+      dstExists = !dstIsSymlink && st.isFile();
     } catch {
-      // inexistente
+      dstExists = false;
     }
 
-    const dstExists = !dstIsSymlink && fs.existsSync(dst);
-    const isProtected = PROTECTED_FILES.has(rel) && dstExists;
-    const srcHash = sha256(src);
-    const dstHash = dstExists && fs.statSync(dst).isFile() ? sha256(dst) : null;
+    const srcHash = sha256(srcPath);
+    const dstHash = dstExists ? sha256(dstPath) : null;
 
-    let action;
-    if (dstIsSymlink) action = 'BLOQUEADO_SYMLINK';
-    else if (isProtected) action = 'PRESERVADO';
-    else if (!dstExists) action = 'NOVO';
-    else if (srcHash !== dstHash) action = 'MODIFICADO';
-    else action = 'IGUAL';
+    let state = 'IGUAL';
+    if (dstIsSymlink) state = 'BLOQUEADO_SYMLINK';
+    else if (!dstExists) state = 'NOVO';
+    else if (srcHash !== dstHash) state = 'MODIFICADO';
 
-    entries.push({ path: rel, action });
+    inventory.push({
+      path: relPosix,
+      category, // SOBRESCREVER ou PROTEGIDO
+      state    // IGUAL, NOVO, MODIFICADO, BLOQUEADO_SYMLINK
+    });
   }
 
-  // Arquivos de configuração do projeto que exigem merge manual quando divergem
-  const manualMerge = [];
-  for (const cfg of ['opencode.jsonc', 'opencode.json', 'AGENTS.md', 'docs/mef/PROJECT_PROFILE.md']) {
-    const src = path.join(coreDir, cfg);
-    const dst = path.join(project, cfg);
-    if (fs.existsSync(src) && fs.existsSync(dst) && sha256(src) !== sha256(dst)) {
-      manualMerge.push(cfg);
-    }
-  }
-
-  let diffStat = '';
-  if (localVersion && compareVersions(localVersion, coreVersion) === -1) {
-    try {
-      const tag = `v${localVersion}`;
-      git(['rev-parse', '--verify', tag], coreDir);
-      diffStat = git(['diff', '--stat', `${tag}..HEAD`, '--', ...CORE_ASSETS], coreDir);
-    } catch {
-      // Tag da versão local ausente no clone shallow: segue apenas o CHANGELOG
-    }
-  }
-
-  const relation = localVersion
-    ? compareVersions(localVersion, coreVersion)
-    : null;
+  const relation = localVersion ? compareVersions(localVersion, coreVersion) : null;
 
   return {
     project,
@@ -363,159 +319,218 @@ function analyze(opts, coreDir) {
     localVersion,
     coreVersion,
     relation,
-    changelogSection,
-    diffStat,
-    entries,
-    manualMerge,
-    // VERSION é tratado separadamente: só é copiado quando o núcleo está à frente
-    applyable: entries.filter(e =>
-      (e.action === 'NOVO' || e.action === 'MODIFICADO') && e.path !== 'VERSION'
-    )
+    inventory,
+    overwriteable: inventory.filter(i => i.category === 'SOBRESCREVER' && (i.state === 'NOVO' || i.state === 'MODIFICADO')),
+    protectedDiffs: inventory.filter(i => i.category === 'PROTEGIDO' && i.state !== 'IGUAL')
   };
 }
 
-function printReport(report, appliedCount = 0) {
-  console.log('==================================================');
-  console.log('     MEF Update Utility — Relatório');
-  console.log('==================================================');
-  console.log(`Projeto consumidor : ${report.project}`);
-  console.log(`Versão local       : ${report.localVersion || 'INVÁLIDA/AUSENTE'}`);
-  console.log(`Versão do núcleo   : ${report.coreVersion}`);
-  console.log(`Situação           : ${
+function printReport(report) {
+  console.log('===================================================================');
+  console.log('            MEF Update Utility — Relatório de Diagnóstico');
+  console.log('===================================================================');
+  console.log(`Projeto local     : ${report.project}`);
+  console.log(`Versão local      : ${report.localVersion || 'NÃO IDENTIFICADA'}`);
+  console.log(`Versão do núcleo  : ${report.coreVersion}`);
+  console.log(`Status            : ${
     report.relation === null ? 'VERSÃO LOCAL INVÁLIDA' :
     report.relation < 0 ? 'ATUALIZAÇÃO DISPONÍVEL' :
-    report.relation > 0 ? 'PROJETO À FRENTE DO NÚCLEO' : 'ATUALIZADO'
+    report.relation > 0 ? 'PROJETO À FRENTE DO NÚCLEO CENTRAL' : 'ATUALIZADO (VERSÃO MAIS RECENTE)'
   }`);
+  console.log('-------------------------------------------------------------------');
 
-  if (report.changelogSection) {
-    console.log('\n--- Notas da versão (CHANGELOG.md) ---');
-    console.log(report.changelogSection);
-  }
-  if (report.diffStat) {
-    console.log('\n--- Git diff (assets do MEF) ---');
-    console.log(report.diffStat);
-  }
-
-  console.log('\n--- Inventário de ativos do MEF ---');
-  const counts = {};
-  for (const e of report.entries) {
-    counts[e.action] = (counts[e.action] || 0) + 1;
-    if (e.action !== 'IGUAL') console.log(`  [${e.action.padEnd(16)}] ${e.path}`);
-  }
-  console.log('\nResumo: ' + Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(', '));
-
-  if (report.manualMerge.length) {
-    console.log('\n--- Preservados (merge manual necessário, se desejar) ---');
-    for (const item of report.manualMerge) console.log(`  - ${item}`);
+  console.log('\n[SOBRESCREVER] Arquivos Core (Atualização Automática no --apply):');
+  const overwriteItems = report.inventory.filter(i => i.category === 'SOBRESCREVER');
+  if (overwriteItems.length === 0) {
+    console.log('  Nenhum arquivo de núcleo encontrado.');
+  } else {
+    for (const item of overwriteItems) {
+      if (item.state !== 'IGUAL') {
+        console.log(`  - [${item.state.padEnd(10)}] ${item.path}`);
+      }
+    }
+    const identicalCount = overwriteItems.filter(i => i.state === 'IGUAL').length;
+    if (identicalCount > 0) {
+      console.log(`  (${identicalCount} arquivos idênticos não listados)`);
+    }
   }
 
-  console.log('\nProteção ativa: docs/mef/PROJECT_PROFILE.md, opencode.jsonc/.json,');
-  console.log('AGENTS.md existente, .env*, segredos e código do produto NÃO são alterados.');
-  console.log(`Arquivos aplicados nesta execução: ${appliedCount}`);
+  console.log('\n[PROTEGIDO] Arquivos Protegidos (Requer Revisão Manual de Diff):');
+  const protectedItems = report.inventory.filter(i => i.category === 'PROTEGIDO');
+  if (protectedItems.length === 0) {
+    console.log('  Nenhum arquivo protegido encontrado.');
+  } else {
+    for (const item of protectedItems) {
+      if (item.state !== 'IGUAL') {
+        console.log(`  - [${item.state.padEnd(10)}] ${item.path} (Ação manual se desejado)`);
+      }
+    }
+    const identicalCount = protectedItems.filter(i => i.state === 'IGUAL').length;
+    if (identicalCount > 0) {
+      console.log(`  (${identicalCount} arquivos protegidos idênticos)`);
+    }
+  }
+
+  console.log('\n[PROIBIDO] Proteção Ativa:');
+  console.log('  - docs/mef/PROJECT_PROFILE.md');
+  console.log('  - .git/, .env*, *.key, *.pem, segredos e código-fonte do produto');
+  console.log('===================================================================');
 }
 
-function applyChanges(report, opts) {
-  if (report.entries.length === 0) throw new Error('Nenhum ativo do núcleo foi encontrado.');
+function applyChanges(report) {
+  let appliedCount = 0;
+  const appliedFiles = [];
 
-  // Aviso sobre working tree sujo (não bloqueia; apenas informa)
-  try {
-    const status = git(['status', '--porcelain'], report.project);
-    if (status) {
-      console.log('\n[AVISO] O projeto consumidor possui alterações não commitadas.');
-    }
-  } catch {
-    // projeto consumidor pode não ser um repo git
-  }
+  for (const item of report.overwriteable) {
+    const src = safeJoin(report.coreDir, item.path);
+    const dst = safeJoin(report.project, item.path);
 
-  let applied = 0;
-  const written = [];
-  for (const entry of report.applyable) {
-    const src = safeJoin(report.coreDir, entry.path);
-    const dst = safeJoin(report.project, entry.path);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
     fs.chmodSync(dst, fs.statSync(src).mode & 0o777);
-    written.push(entry.path);
-    applied++;
+
+    appliedFiles.push(item.path);
+    appliedCount++;
   }
 
-  // VERSION só é atualizado quando o núcleo está à frente
+  // Atualiza VERSION se o núcleo for mais recente que o local
   if (report.relation !== null && report.relation < 0) {
-    const src = path.join(report.coreDir, 'VERSION');
-    const dst = path.join(report.project, 'VERSION');
-    fs.copyFileSync(src, dst);
-    if (!written.includes('VERSION')) written.push('VERSION');
-    applied++;
+    const srcVer = path.join(report.coreDir, 'VERSION');
+    const dstVer = path.join(report.project, 'VERSION');
+    if (fs.existsSync(srcVer)) {
+      fs.copyFileSync(srcVer, dstVer);
+      appliedFiles.push('VERSION');
+      appliedCount++;
+    }
   }
 
-  return { applied, written };
+  return { appliedCount, appliedFiles };
 }
 
-function main() {
-  const opts = parseArgs(process.argv.slice(2));
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+async function main() {
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`[ERRO] ${err.message}`);
+    process.exitCode = 1;
+    return;
+  }
+
   if (opts.help) {
     printHelp();
     return;
   }
 
-  const core = acquireCore(opts);
-  try {
-    const report = analyze(opts, core.dir);
-    let result = { applied: 0, written: [] };
-    let printedReport = false;
-    const hasChanges = report.applyable.length > 0 || (report.relation !== null && report.relation < 0);
+  // Telemetria MEF: início do processamento
+  await mefEmit('developer', 'processing', 'IN_PROGRESS', 'Verificando atualizações do MEF', { riskLevel: 'R2' });
 
-    if (opts.mode === 'apply' && hasChanges) {
+  let tmpDir = null;
+  let coreDir = opts.core;
+
+  try {
+    if (!coreDir) {
+      if (!checkGitInstalled()) {
+        throw new Error('O utilitário Git não foi encontrado no PATH. Instale o Git para consultar o repositório remoto.');
+      }
+
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mef-update-'));
+      try {
+        git(['clone', '--depth', '1', '--branch', opts.ref, '--single-branch', opts.remote, tmpDir], process.cwd());
+      } catch (cloneErr) {
+        throw new Error(`Falha ao clonar o repositório central MEF (${opts.remote}): ${cloneErr.message}`);
+      }
+      coreDir = tmpDir;
+    } else if (!fs.existsSync(coreDir) || !fs.statSync(coreDir).isDirectory()) {
+      throw new Error(`Diretório do núcleo informado (--core) não existe: ${coreDir}`);
+    }
+
+    const report = analyze(opts, coreDir);
+
+    if (opts.mode === 'check') {
+      if (opts.json) {
+        console.log(JSON.stringify({
+          mode: 'check',
+          localVersion: report.localVersion,
+          coreVersion: report.coreVersion,
+          status: report.relation < 0 ? 'UPDATE_AVAILABLE' : report.relation === 0 ? 'UP_TO_DATE' : 'AHEAD',
+          overwriteable: report.overwriteable.map(i => ({ path: i.path, state: i.state })),
+          protectedDiffs: report.protectedDiffs.map(i => ({ path: i.path, state: i.state }))
+        }, null, 2));
+      } else {
+        printReport(report);
+        console.log('\nModo --check concluído. Nenhum arquivo foi alterado.');
+        console.log('Para aplicar atualizações nos arquivos Core, execute:');
+        console.log('  node .opencode/scripts/mef-update.mjs --apply\n');
+      }
+      await mefEmit('developer', 'success', 'DONE', 'Diagnóstico de atualização MEF concluído');
+      return;
+    }
+
+    if (opts.mode === 'apply') {
+      const hasChangesToApply = report.overwriteable.length > 0 || (report.relation !== null && report.relation < 0);
+
+      if (!hasChangesToApply) {
+        if (!opts.json) {
+          printReport(report);
+          console.log('\n[OK] Projeto já está atualizado. Nenhum arquivo Core necessita de atualização.');
+        } else {
+          console.log(JSON.stringify({ mode: 'apply', appliedCount: 0, status: 'UP_TO_DATE' }));
+        }
+        await mefEmit('developer', 'success', 'DONE', 'Projeto MEF já está atualizado');
+        return;
+      }
+
       if (!opts.json) {
         printReport(report);
-        printedReport = true;
         if (!opts.yes) {
-          const ok = askConfirmation(
-            `\nDeseja aplicar ${report.applyable.length} arquivo(s) e atualizar VERSION? [s/N] `
+          const confirmed = await askConfirmation(
+            `\nDeseja aplicar as alterações em ${report.overwriteable.length} arquivo(s) Core e atualizar VERSION? [s/N]: `
           );
-          if (!ok) {
-            console.log('Operação cancelada pelo usuário. Nenhum arquivo foi alterado.');
+          if (!confirmed) {
+            console.log('\nOperação cancelada pelo usuário. Nenhum arquivo foi modificado.');
+            await mefEmit('developer', 'waiting', 'IN_PROGRESS', 'Atualização cancelada pelo usuário');
             return;
           }
         }
       }
-      result = applyChanges(report, opts);
-    }
 
-    if (opts.json) {
-      console.log(JSON.stringify({
-        localVersion: report.localVersion,
-        coreVersion: report.coreVersion,
-        relation: report.relation,
-        mode: opts.mode,
-        applyable: report.applyable.map(e => e.path),
-        preserved: report.entries.filter(e => e.action === 'PRESERVADO' || e.action === 'BLOQUEADO_SYMLINK').map(e => e.path),
-        manualMerge: report.manualMerge,
-        applied: result.applied,
-        written: result.written
-      }, null, 2));
-    } else {
-      if (!printedReport) {
-        printReport(report, result.applied);
+      const { appliedCount, appliedFiles } = applyChanges(report);
+
+      if (opts.json) {
+        console.log(JSON.stringify({
+          mode: 'apply',
+          appliedCount,
+          appliedFiles,
+          localVersion: report.coreVersion
+        }, null, 2));
+      } else {
+        console.log(`\n[SUCESSO] ${appliedCount} arquivo(s) atualizado(s) com sucesso:`);
+        for (const f of appliedFiles) {
+          console.log(`  + ${f}`);
+        }
+        console.log('\nVerifique as alterações com `git status` e `git diff` antes de commitar.');
       }
-      if (opts.mode === 'check') {
-        console.log('\nModo CHECK: nenhum arquivo foi modificado.');
-        console.log('Para aplicar: node .opencode/scripts/mef-update.mjs --apply');
-      } else if (!hasChanges) {
-        console.log('\nNada a aplicar: projeto já está sincronizado.');
-      } else if (result.applied > 0) {
-        console.log(`\n[OK] ${result.applied} arquivo(s) aplicado(s): ${result.written.join(', ')}`);
-        console.log('Revise com `git status` e `git diff` antes de commitar.');
+
+      await mefEmit('developer', 'success', 'DONE', `Atualização MEF concluída: ${appliedCount} arquivo(s) atualizados`, { appliedCount });
+    }
+  } catch (err) {
+    console.error(`\n[ERRO] ${err.message}`);
+    await mefEmit('developer', 'error', 'IN_PROGRESS', `Falha no mef-update: ${err.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (tmpDir && fs.existsSync(tmpDir)) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Ignora erro de limpeza temporária
       }
     }
-  } finally {
-    if (core.temporary) fs.rmSync(core.dir, { recursive: true, force: true });
   }
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`[ERRO] ${err.message}`);
-  process.exitCode = 1;
-}
+main();

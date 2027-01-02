@@ -37,6 +37,31 @@ Comece instalando o MEF em apenas um produto-piloto: Escola de Intercessão Adon
 7. Abra o projeto no OpenCode e confira se os agentes e comandos aparecem.
 8. Execute primeiro `/mef-start` em modo de diagnóstico, sem alterações.
 
+
+## 3.5. Atualização do MEF
+
+O comando `/mef-update` permite manter o framework sincronizado com o núcleo central via GitHub, verificando versões e aplicando apenas os arquivos permitidos pela política de allowlist.
+
+**Modos disponíveis:**
+
+- `/mef-update --check` (padrão): diagnóstico somente leitura; compara a `VERSION` local com a remota e lista diferenças por categoria (SOBRESCREVER, PROTEGIDO, PROIBIDO). Não altera arquivos.
+- `/mef-update --apply`: aplica apenas os arquivos Core permitidos (`.opencode/agents/*`, `.opencode/commands/*`, `.opencode/scripts/*`, `.opencode/schemas/*`), solicitando confirmação explícita antes de gravar. Use `--yes` apenas se o usuário autorizou expressamente.
+- `/mef-update --apply --yes`: confirma automaticamente a aplicação (use com cautela).
+
+**Fluxo recomendado:**
+
+1. Execute `/mef-update --check` e revise o relatório apresentado.
+2. Se houver arquivos listados como SOBRESCREVER, execute `/mef-update --apply`.
+3. Após a aplicação, revise `git status` e `git diff --stat`.
+4. Arquivos listados como PROTEGIDO (`AGENTS.md`, `opencode.jsonc`, `standards/*`, `templates/*`, `VERSION`) exigem merge manual, se necessário.
+
+**Restrições:**
+
+- Nunca altere `docs/mef/PROJECT_PROFILE.md`, `.env*`, segredos ou código do produto.
+- Nunca execute `git push`, deploy, migração ou exclusão fora da pasta temporária.
+- Consulte `docs/mef/MEF-UPDATE-GUIDE.md` para orientação detalhada.
+
+Mescle `opencode.jsonc` e `AGENTS.md` manualmente quando já existirem no projeto de destino, preservando as regras locais.
 ## 4. Arquitetura híbrida
 
 Este repositório é o núcleo de referência. Cada produto recebe uma cópia local versionada de:

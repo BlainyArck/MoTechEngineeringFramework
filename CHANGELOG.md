@@ -1,3 +1,5 @@
+## 1.2.0
+- **Comando /mef-update**: Automação segura de atualização do MEF a partir do repositório central GitHub. Novo comando /mef-update com modos --check e --apply, script .opencode/scripts/mef-update.mjs e política de allowlist/proteção de arquivos.
 # Changelog — MEF
 
 ## 1.1.0

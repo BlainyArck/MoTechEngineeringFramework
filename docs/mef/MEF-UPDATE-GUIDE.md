@@ -1,96 +1,165 @@
-# Guia — Comando de Atualização do MEF (`mef-update`)
+# Guia de Uso — Comando `/mef-update`
 
-O utilitário `.opencode/scripts/mef-update.mjs` permite verificar se há uma nova versão do núcleo do **MoTech Engineering Framework (MEF)** e sincronizar os ativos padronizados em um projeto consumidor, sem sobrescrever as configurações nem o perfil do produto.
+Este guia descreve como usar o comando `/mef-update` para manter um projeto consumidor sincronizado com o núcleo do **MoTech Engineering Framework (MEF)**.
 
-Ele usa apenas o Node.js (módulos nativos) e o `git` CLI — **nenhuma dependência externa**.
+## Objetivo
 
-## 1. Requisitos
+O `/mef-update` compara a versão local do MEF com a versão mais recente do repositório central e aplica atualizações seguras nos arquivos padronizados do framework, preservando customizações locais e arquivos sensíveis.
 
-- Node.js 18+ e `git` disponíveis no `PATH`.
-- Executar a partir da **raiz do projeto consumidor** (ou informar `--project <dir>`).
-- O projeto consumidor deve possuir `VERSION` na raiz.
+## Onde executar
 
-## 2. Verificar atualizações (somente leitura)
+Execute o comando na raiz do projeto consumidor que já possui o MEF instalado.
 
-```bash
-node .opencode/scripts/mef-update.mjs
+## Comando
+
+```text
+/mef-update [--check|--apply] [opções]
 ```
 
-Por padrão o script roda em **modo `--check`**: não grava nenhum arquivo e exibe:
-
-- versão local (`VERSION` do consumidor) e versão do núcleo;
-- situação (`ATUALIZAÇÃO DISPONÍVEL`, `ATUALIZADO` ou `PROJETO À FRENTE DO NÚCLEO`);
-- seção correspondente do `CHANGELOG.md` do núcleo;
-- `git diff --stat` entre a tag `v<versão-local>` e `HEAD` do núcleo, quando disponível;
-- inventário dos ativos do MEF classificados como `NOVO`, `MODIFICADO`, `IGUAL`, `PRESERVADO` ou `BLOQUEADO_SYMLINK`;
-- lista de arquivos que exigem merge manual.
-
-### Fonte do núcleo
-
-Por padrão, o script consulta o repositório remoto do núcleo (`https://github.com/BlainyArck/MoTechEngineeringFramework.git`, branch `main`) em um diretório temporário que é removido ao final.
-
-Para apontar outro remoto, branch ou um clone local:
+Também é possível executar o script diretamente:
 
 ```bash
-# Outro remoto / branch
-node .opencode/scripts/mef-update.mjs --remote <url-do-nucleo> --ref main
-
-# Clone local do núcleo (sem acesso à rede; útil para homologação)
-node .opencode/scripts/mef-update.mjs --core D:\caminho\MoTechEngineeringFramework
-
-# Projeto consumidor em outro diretório
-node .opencode/scripts/mef-update.mjs --project D:\caminho\projeto-produto --core D:\caminho\nucleo
+node .opencode/scripts/mef-update.mjs --check
+node .opencode/scripts/mef-update.mjs --apply
 ```
 
-## 3. Aplicar atualizações
+## Modos
+
+### `--check` (padrão)
+
+- Não modifica arquivos.
+- Compara `VERSION` local com a `VERSION` do núcleo remoto.
+- Lista diferenças por categoria (SOBRESCREVER, PROTEGIDO, PROIBIDO).
+- Indica se há atualização disponível.
+
+### `--apply`
+
+- Aplica apenas arquivos da categoria **SOBRESCREVER** (core do MEF).
+- Solicita confirmação explícita antes de copiar arquivos (a menos que `--yes` seja informado).
+- Atualiza o arquivo `VERSION` quando o núcleo estiver à frente.
+- Não sobrescreve arquivos protegidos nem arquivos proibidos.
+
+## Opções
+
+| Opção | Descrição |
+|---|---|
+| `--check` | Modo diagnóstico (padrão). |
+| `--apply` | Aplica atualização dos arquivos core após confirmação. |
+| `--yes`, `-y` | Confirma automaticamente no modo `--apply`. |
+| `--remote <url>` | URL do repositório Git central do MEF. |
+| `--ref <branch>` | Branch/tag do repositório central (padrão: `main`). |
+| `--core <dir>` | Usa clone local do núcleo MEF (sem rede). |
+| `--project <dir>` | Raiz do projeto consumidor (padrão: diretório atual). |
+| `--json` | Saída em JSON. |
+| `--help`, `-h` | Exibe ajuda. |
+
+## Classificação de arquivos (política de segurança)
+
+### SOBRESCREVER (Core - Automático)
+Atualizados automaticamente no modo `--apply`:
+
+- `.opencode/agents/*`
+- `.opencode/commands/*`
+- `.opencode/scripts/*`
+- `.opencode/schemas/*`
+
+### PROTEGIDO (Manual - Reportar Diff)
+Nunca sobrescritos automaticamente; o script apenas reporta diferenças para revisão manual:
+
+- `AGENTS.md`
+- `opencode.jsonc` (e `opencode.json`, se existir)
+- `standards/*`
+- `templates/*`
+- `VERSION` (atualizado no `--apply` quando o núcleo está à frente, conforme fluxo de sincronização)
+
+### PROIBIDO (Ignorar)
+Nunca lidos para aplicação nem alterados:
+
+- `docs/mef/PROJECT_PROFILE.md`
+- `.git/`
+- `.env*`
+- Segredos/credenciais/chaves (`*.key`, `*.pem`, `*service-account*.json`, etc.)
+- Qualquer arquivo fora do escopo do framework
+
+## Fluxo recomendado
+
+1. Faça backup/commit do estado atual do projeto.
+2. Execute `node .opencode/scripts/mef-update.mjs --check`.
+3. Revise o relatório:
+   - arquivos Core a atualizar;
+   - arquivos protegidos com diferença (merge manual, se necessário).
+4. Execute `node .opencode/scripts/mef-update.mjs --apply`.
+5. Confirme a aplicação quando solicitado.
+6. Revise o resultado com `git status` e `git diff`.
+7. Faça merge manual de arquivos protegidos (ex.: `AGENTS.md`, `opencode.jsonc`, `standards/*`) quando aplicável.
+
+## Exemplos
+
+### Diagnóstico padrão
+
+```bash
+node .opencode/scripts/mef-update.mjs --check
+```
+
+### Aplicar atualização com confirmação
 
 ```bash
 node .opencode/scripts/mef-update.mjs --apply
 ```
 
-O script exibe o relatório e pede confirmação antes de gravar. Para execução não interativa (CI/homologação), use `--yes`:
+### Aplicar sem prompt interativo (uso controlado)
 
 ```bash
-node .opencode/scripts/mef-update.mjs --apply --yes --core D:\caminho\nucleo
+node .opencode/scripts/mef-update.mjs --apply --yes
 ```
 
-Para integração com outras ferramentas, `--json` retorna o resumo estruturado (sem saída de relatório em texto).
+### Usar repositório/branch alternativo
 
-### O que é sincronizado (allowlist estrita)
+```bash
+node .opencode/scripts/mef-update.mjs --check --remote https://github.com/BlainyArck/MoTechEngineeringFramework.git --ref main
+```
 
-Apenas estes caminhos do núcleo podem ser criados ou atualizados no consumidor:
+### Usar núcleo local (offline)
 
-- `.opencode/` (agents, commands, scripts)
-- `standards/`
-- `templates/`
-- `AGENTS.md` *(somente se ainda não existir no consumidor)*
-- `VERSION` *(somente quando a versão do núcleo for superior à local)*
+```bash
+node .opencode/scripts/mef-update.mjs --check --core D:\caminho\para\MoTechEngineeringFramework
+```
 
-**Nenhum arquivo local é removido** — arquivos personalizados dentro de `.opencode/` ou `standards/` do consumidor permanecem intactos.
+## Saída esperada
 
-### O que jamais é sobrescrito
+O relatório exibe:
 
-| Caminho | Comportamento |
-|---|---|
-| `docs/mef/PROJECT_PROFILE.md` | Preservado sempre (fora da allowlist). |
-| `opencode.jsonc` / `opencode.json` | Se existir, preservado e listado para merge manual. Se não existir, o baseline do núcleo é copiado. |
-| `AGENTS.md` | Se existir, preservado conforme `README.md` (integração manual). |
-| `.env`, `.env.*`, `*.key`, `*.pem`, `*service-account*.json`, `*secret*`, `*credential*` | Bloqueados por padrão em qualquer caminho. |
-| Código do produto, `migrations/`, `.github/workflows/`, `infra/`, `deploy/`, `production/` | Fora da allowlist: nunca lidos nem alterados. |
-| Symlinks no destino | Classificados como `BLOQUEADO_SYMLINK` e ignorados. |
+- versão local e versão do núcleo;
+- status (atualizado, atualização disponível, à frente);
+- lista de arquivos SOBRESCREVER novos/modificados;
+- lista de arquivos PROTEGIDO com diferenças (para revisão manual);
+- aviso de proteção para arquivos PROIBIDO/fora de escopo.
 
-## 4. Boas práticas e reversão
+## Erros comuns e resolução
 
-1. Antes de `--apply`, faça commit ou backup do projeto consumidor e execute `--check` para revisar o relatório.
-2. Após aplicar, rode `git status` e `git diff` e valide os comandos MEF no OpenCode.
-3. Se houver divergência em `opencode.jsonc` ou `AGENTS.md`, mescle manualmente as novas regras do núcleo sem descartar as configurações do produto.
-4. Para reverter: `git restore .` (ou `git checkout -- .`) no projeto consumidor, ou restaurar o backup/comit anterior.
+### `Git não está instalado ou não foi encontrado no PATH`
+- Instale o Git e confirme com `git --version`.
+- Ou use `--core <dir>` apontando para um clone local do núcleo.
 
-## 5. Solução de problemas
+### Falha ao clonar repositório remoto
+- Verifique conexão de rede e URL.
+- Verifique se a branch (`--ref`) existe.
+- Tente novamente com `--core` usando clone local.
 
-- **`VERSION não encontrado`**: o diretório atual não é a raiz de um projeto MEF; use `--project`.
-- **`Falha ao consultar o núcleo`**: sem rede, credenciais ou branch incorreta; use `--core <clone-local>` e/ou `--ref`.
-- **`VERSÃO LOCAL INVÁLIDA`**: o `VERSION` local não segue `MAJOR.MINOR.PATCH`; corrija manualmente antes de atualizar.
+### `VERSION não encontrado` / versão inválida
+- Execute na raiz de um projeto que já possui MEF instalado.
+- Confirme se o arquivo `VERSION` existe e está no formato semântico (ex.: `1.2.0`).
 
----
-*Política relacionada: `README.md` (seção 4 — Arquitetura híbrida) e `standards/ENGINEERING-POLICY.md`.*
+## Segurança e limites
+
+- O script não faz `git push`, deploy, migração ou alteração de produção.
+- Não altera `docs/mef/PROJECT_PROFILE.md`.
+- Não altera `.env*`, segredos ou chaves.
+- Não sobrescreve automaticamente arquivos protegidos.
+- Sempre revise `git diff` após aplicar.
+
+## Referências
+
+- `docs/mef/specs/MEF-UPDATE-SPEC.md`
+- `.opencode/commands/mef-update.md`
+- `.opencode/scripts/mef-update.mjs`
